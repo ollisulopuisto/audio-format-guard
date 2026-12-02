@@ -80,7 +80,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(sections.count >= 5, "expected the real release history, got \(sections.count)")
         XCTAssertTrue(sections.allSatisfy { !$0.items.isEmpty })
         XCTAssertFalse(sections.contains { $0.version == "Unreleased" })
-        XCTAssertEqual(sections.first?.version, "v26.09.28.6")
+        XCTAssertEqual(sections.first?.version, "v26.12.02.2")
     }
 
     @MainActor func testMarkerOnlyMovesForward() {

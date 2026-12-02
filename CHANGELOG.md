@@ -7,7 +7,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
-## [v26.12.02.1] - 2026-12-02
+## [v26.12.02.2] - 2026-12-02
 
 ### Added
 - Hold App Nap while automatic format restore is armed, so macOS cannot suspend a pending restore (#3).
