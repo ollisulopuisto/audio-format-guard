@@ -80,7 +80,11 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(sections.count >= 5, "expected the real release history, got \(sections.count)")
         XCTAssertTrue(sections.allSatisfy { !$0.items.isEmpty })
         XCTAssertFalse(sections.contains { $0.version == "Unreleased" })
-        XCTAssertEqual(sections.first?.version, "v26.12.02.2")
+        // Shape only, never a specific version: pinning the latest version
+        // broke the tag release build on every bump (#22).
+        let latest = sections.first?.version ?? ""
+        XCTAssertNotNil(latest.range(of: #"^v\d{2}\.\d{2}\.\d{2}(\.\d+)?$"#, options: .regularExpression),
+                        "latest changelog heading is not a CalVer version: \(latest)")
     }
 
     @MainActor func testMarkerOnlyMovesForward() {
