@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.02.1] - 2026-12-02
+
 ### Added
 - Hold App Nap while automatic format restore is armed, so macOS cannot suspend a pending restore (#3).
 - What's New sheet: after an upgrade the app shows the changelog sections newer than the last acknowledged version, and the menu bar's What's New… entry shows the full release history.
