@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<channel>
+<title>Audio Format Guard</title>
+<item>
+<title>Audio Format Guard 26.12.30.1</title>
+<pubDate>Wed, 30 Dec 2026 13:28:26 +0000</pubDate>
+<sparkle:version>202612300828</sparkle:version>
+<sparkle:shortVersionString>26.12.30.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<link>https://github.com/ollisulopuisto/audio-format-guard/releases/tag/v26.12.30.1</link>
+<description>&lt;ul&gt;&lt;li&gt;The app updates itself. It looks for a new version once a day, and Check for Updates… in the app menu and in Settings asks at once. When one is found while you work in another app, the menu bar panel shows it instead of opening a window. This version still has to be installed by hand.&lt;/li&gt;&lt;li&gt;Test versions: turn on "Offer test versions too" in Settings or in the Help menu to get new things early. It is off by default.&lt;/li&gt;&lt;li&gt;A Settings window (⌘,).&lt;/li&gt;&lt;li&gt;A menu bar with every command: Apply Format (⌘↩), Restore Automatically, Refresh Devices (⌘R) and Open Main Window (⌘0).&lt;/li&gt;&lt;li&gt;The app has a new, calmer look that follows your accent colour, light and dark mode, Increase contrast and Reduce motion.&lt;/li&gt;&lt;li&gt;While a window is open, the app is in the Dock and in ⌘-Tab, so the window is easy to find again.&lt;/li&gt;&lt;li&gt;When there are no formats to choose from, the window says why.&lt;/li&gt;&lt;/ul&gt;</description>
+<enclosure url="https://github.com/ollisulopuisto/audio-format-guard/releases/download/v26.12.30.1/AudioFormatGuard.zip" length="3393607" type="application/octet-stream" sparkle:edSignature="UbY164qacxLuSRL+lDnq6ZCuaanwIZ8qzeykFAerwCmeuSpZD7j6ox1aIwYp8IxXNuWK+RkgzMhqfkViVmqtBQ=="/>
+</item>
+</channel>
+</rss>
