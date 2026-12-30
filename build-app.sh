@@ -3,7 +3,7 @@ set -euo pipefail
 
 app_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 build_root="${TMPDIR:-/tmp}/audio-format-guard-build"
-version="26.12.02.2"
+version="26.12.30.1"
 feed_url="https://ollisulopuisto.github.io/audio-format-guard/appcast.xml"
 # Sparkle compares this number, so it must grow with every build people get: the commit's
 # time in UTC, YYYYMMDDHHMM. The version can stay the same from one test version to the next.
