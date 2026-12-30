@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+## [v26.12.30.1] - 2026-12-30
+
 ### Added
 - The app updates itself. It looks for a new version once a day, and Check for Updates… in the app menu and in Settings asks at once. When one is found while you work in another app, the menu bar panel shows it instead of opening a window. This version still has to be installed by hand.
 - Test versions: turn on "Offer test versions too" in Settings or in the Help menu to get new things early. It is off by default.
