@@ -40,6 +40,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # v26.12.02.2 is a release, v26.12.02.2-test.1 a test version built on that release.
+      # The public half of the update key is derived from the secret that signs the zip, so
+      # the two cannot drift apart.
+      - name: Prepare the release text and the update key
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ -z "$SPARKLE_ED_PRIVATE_KEY" ]]; then
+              echo "::error::SPARKLE_ED_PRIVATE_KEY is not set: this release could never update itself. See docs/releasing.md."
+              exit 1
+            fi
+            python3 scripts/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+            if [[ "$GITHUB_REF_NAME" == *-test* ]]; then
+              echo "AFG_TEST_BUILD=${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+            fi
+          fi
+          if [[ -n "$SPARKLE_ED_PRIVATE_KEY" ]]; then
+            public=$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | python3 scripts/sparkle_public_key.py)
+            echo "SPARKLE_PUBLIC_KEY=$public" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No SPARKLE_ED_PRIVATE_KEY secret: this build does not update itself."
+          fi
+
       - name: Run unit tests
         run: swift test
 
@@ -49,6 +74,9 @@ jobs:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: LWSR8T5392
         run: |
           set -euo pipefail
           test -n "$BUILD_CERTIFICATE_BASE64"
@@ -62,6 +90,12 @@ jobs:
           python3 scripts/macos_ci_credentials.py import-certificate
           security list-keychains -d user -s "$KEYCHAIN_PATH"
           rm -f "$CERTIFICATE_PATH"
+          if [[ -n "$APPLE_ID" && -n "$APPLE_APP_PASSWORD" ]]; then
+            python3 scripts/macos_ci_credentials.py store-notary-credentials
+            echo "NOTARY_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No APPLE_ID and APPLE_APP_PASSWORD secrets: the app is signed but not notarized."
+          fi
           security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -F 'Developer ID Application: Olli Sulopuisto (LWSR8T5392)'
 
       - name: Build Developer ID signed universal artifacts
@@ -91,6 +125,21 @@ jobs:
           cp unquarantine.command dist/artifacts/unquarantine.command
           (cd dist && zip -9 artifacts/AudioFormatGuard-binary.zip AudioFormatGuard unquarantine.command)
 
+      # make_appcast.py offers only a release that carries this record.
+      - name: Sign the update for Sparkle
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          tool=$(find "${TMPDIR:-/tmp}/audio-format-guard-build/artifacts" -path '*/bin/sign_update' | head -n 1)
+          zip=dist/artifacts/AudioFormatGuard.zip
+          signature=$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tool" --ed-key-file - "$zip")
+          python3 scripts/sparkle_item.py --archive "$zip" --signature "$signature" \
+            --info-plist "dist/Audio Format Guard.app/Contents/Info.plist" --out dist/artifacts/sparkle.json
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tool" --verify --ed-key-file - "$zip" \
+            "$(python3 -c 'import json; print(json.load(open("dist/artifacts/sparkle.json"))["edSignature"])')"
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -107,5 +156,16 @@ jobs:
             dist/artifacts/AudioFormatGuard.zip
             dist/artifacts/AudioFormatGuard-binary.zip
             dist/artifacts/unquarantine.command
-          generate_release_notes: true
+            dist/artifacts/sparkle.json
+          body_path: ${{ runner.temp }}/release-notes.md
+          prerelease: ${{ contains(github.ref_name, '-test') }}
+          make_latest: ${{ !contains(github.ref_name, '-test') }}
 
+  # A release made with the workflow's own token starts no other workflow, so call it.
+  appcast:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      pages: write
+    uses: ./.github/workflows/appcast.yml

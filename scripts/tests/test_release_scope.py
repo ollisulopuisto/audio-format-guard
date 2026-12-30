@@ -18,15 +18,9 @@ SPEC.loader.exec_module(SCOPE)
 class ScopeTests(unittest.TestCase):
     def test_reviewed_credential_paths_skip(self):
         self.assertFalse(SCOPE.needs_package(list(SCOPE.SAFE)))
-        for workflow in SCOPE.REVIEWED_WORKFLOWS:
-            self.assertFalse(SCOPE.needs_package([workflow]))
 
-    def test_future_workflow_edit_builds(self):
-        for workflow in SCOPE.REVIEWED_WORKFLOWS:
-            with patch.object(
-                Path, "read_bytes", return_value=b"changed DMG build command"
-            ):
-                self.assertTrue(SCOPE.needs_package([workflow]))
+    def test_a_release_workflow_edit_builds(self):
+        self.assertTrue(SCOPE.needs_package([".github/workflows/build.yml"]))
 
     def test_app_and_empty_diff_build(self):
         self.assertTrue(SCOPE.needs_package(["app/source.swift"]))

@@ -66,6 +66,7 @@ final class AudioDeviceManager: ObservableObject {
     private var lastAppliedSignature = ""
     private var refreshQueued = false
     private var changingDevice = false
+    private var isPreview = false
     /// Held while any device profile arms automatic restore: App Nap would delay
     /// the HAL-listener -> debounce -> format-restore path when the window is
     /// closed, leaving the amp in stereo for seconds after reconnect. The
@@ -113,6 +114,21 @@ final class AudioDeviceManager: ObservableObject {
 
     var currentFormat: AudioFormatChoice? { selectedDevice?.currentFormat }
 
+    var isConnected: Bool { selectedDevice?.isAlive == true }
+
+    /// Whether Apply Format can run now, for its button and its menu item alike.
+    var canApply: Bool { isConnected && selectedFormat != nil && !applying }
+
+    #if DEBUG
+    /// Shows made-up devices without reading or changing the Mac's own. For tests.
+    init(previewDevices: [AudioOutputDevice], format: AudioFormatChoice?) {
+        isPreview = true
+        devices = previewDevices
+        selectedUID = previewDevices.first?.id
+        selectedFormat = format
+    }
+    #endif
+
     func chooseDevice(_ uid: String?) {
         let savedProfile = uid.flatMap { profiles[$0] }
         changingDevice = true
@@ -159,6 +175,7 @@ final class AudioDeviceManager: ObservableObject {
     /// Re-enumerates devices and streams, installs listeners for newly seen objects, and
     /// restores the selected device's target only when that device is alive and opted in.
     func refresh() {
+        guard !isPreview else { return }
         let currentUID = selectedUID
         let updated = Self.enumerateDevices()
         devices = updated.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainWindow: View {
     @EnvironmentObject private var manager: AudioDeviceManager
+    @EnvironmentObject private var whatsNew: WhatsNewState
 
     private var formatChoices: [AudioFormatChoice] { manager.selectedDevice?.choices ?? [] }
     private var selectedSampleRate: Int? { manager.selectedFormat?.sampleRate }
@@ -93,187 +94,164 @@ struct MainWindow: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    deviceCard
-                    formatCard
-                    automationCard
-                    activityCard
-                }
-                .padding(24)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Selkea.Space.s6) {
+                deviceSection
+                formatSection
+                activitySection
             }
+            .padding(Selkea.Metrics.comfortable.padPanel)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { manager.refresh() }
+        .frame(minWidth: 640, minHeight: 480)
+        .background(Selkea.Colors.surfacePanel)
+        .sheet(isPresented: Binding(
+            get: { !whatsNew.pendingSections.isEmpty },
+            set: { if !$0 { whatsNew.dismissWithoutRecording() } }
+        )) {
+            WhatsNewSheet(title: "What’s new in \(whatsNew.currentVersion)",
+                          sections: whatsNew.pendingSections,
+                          onClose: { whatsNew.acknowledge() })
+        }
+        .sheet(isPresented: $whatsNew.showingHistory) {
+            WhatsNewSheet(title: "What’s new",
+                          sections: whatsNew.historySections,
+                          onClose: { whatsNew.showingHistory = false })
+        }
+        .onAppear {
+            manager.refresh()
+            whatsNew.checkForUpgrade()
+        }
     }
 
-    private var header: some View {
-        HStack(spacing: 13) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(red: 0.35, green: 0.66, blue: 0.96),
-                                                Color(red: 0.39, green: 0.40, blue: 0.90)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 42, height: 42)
-                Image(systemName: "waveform.path")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Audio Format Guard").font(.system(size: 19, weight: .semibold))
-                Text("Keep your output device ready for the formats you use")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            statusPill
-        }
-        .padding(.horizontal, 24).padding(.vertical, 17)
-        .background(.regularMaterial)
-        .overlay(alignment: .bottom) { Rectangle().fill(.quaternary).frame(height: 1) }
-    }
-
-    private var statusPill: some View {
-        let connected = manager.selectedDevice?.isAlive == true
-        return HStack(spacing: 6) {
-            Circle().fill(connected ? Color.green : Color.secondary).frame(width: 7, height: 7)
-            Text(connected ? "Connected" : "Waiting for device")
-                .font(.system(size: 11, weight: .medium))
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background((connected ? Color.green : Color.secondary).opacity(0.10), in: Capsule())
-        .foregroundStyle(connected ? Color.green : Color.secondary)
-    }
-
-    private var deviceCard: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            sectionTitle("OUTPUT DEVICE", symbol: "hifispeaker")
-            HStack(spacing: 14) {
-                Image(systemName: "hifispeaker.fill")
-                    .font(.system(size: 20)).foregroundStyle(.tint)
-                    .frame(width: 44, height: 44)
-                    .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 3) {
-                    Picker("Device", selection: Binding(get: { manager.selectedUID ?? "" },
-                                                          set: { manager.chooseDevice($0.isEmpty ? nil : $0) })) {
-                        Text("Choose an output device").tag("")
-                        ForEach(manager.devices) { device in
-                            Text(device.name + (device.isAlive ? "" : " · Offline")).tag(device.id)
-                        }
+    private var deviceSection: some View {
+        SelkeaSection(title: "Output device") {
+            HStack(spacing: Selkea.Space.s4) {
+                Picker("Output device", selection: Binding(
+                    get: { manager.selectedUID ?? "" },
+                    set: { manager.chooseDevice($0.isEmpty ? nil : $0) }
+                )) {
+                    Text("Choose an output device").tag("")
+                    ForEach(manager.devices) { device in
+                        Text(device.name + (device.isAlive ? "" : " · Offline")).tag(device.id)
                     }
-                    .labelsHidden().pickerStyle(.menu)
-                    Text(manager.selectedDevice?.isAlive == true
-                         ? "Available to macOS" : "Select a connected output to configure it")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    // The chosen device keeps its place in the menu while it is off.
+                    if let uid = manager.selectedUID, manager.selectedDevice == nil {
+                        Text("Chosen device · Offline").tag(uid)
+                    }
                 }
-                Spacer()
-                Button { manager.refresh() } label: {
-                    Image(systemName: "arrow.clockwise")
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                if manager.selectedUID != nil, !manager.isConnected {
+                    SelkeaChip(text: "Waiting for device")
                 }
-                .buttonStyle(.bordered).help("Refresh devices")
+                Spacer(minLength: 0)
+                Button { manager.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh devices (⌘R)")
+                    .accessibilityLabel("Refresh devices")
             }
         }
-        .cardStyle()
     }
 
-    private var formatCard: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            sectionTitle("PREFERRED FORMAT", symbol: "slider.horizontal.3")
-            HStack(alignment: .center) {
-                formatMetric(title: "CURRENT OUTPUT", value: manager.currentFormat?.summary ?? "Unavailable",
-                             symbol: "waveform")
-                Spacer()
-                if let target = manager.selectedFormat {
-                    Label("Target · \(target.summary)", systemImage: "arrow.right.circle.fill")
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.tint)
-                }
+    private var formatSection: some View {
+        SelkeaSection(title: "Preferred format") {
+            HStack(alignment: .top, spacing: Selkea.Space.s8) {
+                formatValue("Current", manager.currentFormat?.summary)
+                formatValue("Preferred", manager.selectedFormat?.summary)
             }
-            Rectangle().fill(.quaternary).frame(height: 1)
-            if !formatChoices.isEmpty {
+            if let reason = emptyReason {
+                Text(reason.text)
+                    .font(Selkea.Fonts.textMd())
+                    .foregroundStyle(Selkea.Colors.textSecondary)
+            } else {
                 // Keep the picker compact without offering unsupported cross-product modes.
-                HStack(alignment: .top, spacing: 12) {
-                    SelectionColumn(title: "SAMPLE RATE", options: sampleRates,
+                HStack(alignment: .top, spacing: Selkea.Space.s5) {
+                    SelectionColumn(title: "Sample rate", options: sampleRates,
                                     selection: selectedSampleRate, onSelect: chooseSampleRate)
-                    SelectionColumn(title: "BIT DEPTH", options: bitDepths,
+                    SelectionColumn(title: "Bit depth", options: bitDepths,
                                     selection: selectedBitDepth, onSelect: chooseBitDepth)
-                    SelectionColumn(title: "CHANNELS", options: channelCounts,
+                    SelectionColumn(title: "Channels", options: channelCounts,
                                     selection: selectedChannels, onSelect: chooseChannels)
                 }
-                Text("Each column only offers values compatible with the selections before it.")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
-            } else {
-                Text("Choose a connected device to see its supported output formats.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                HelpText("Each column only offers values that work with the ones before it.")
             }
             if let error = manager.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11)).foregroundStyle(.orange)
+                    .font(Selkea.Fonts.textSm())
+                    .foregroundStyle(Selkea.Colors.dangerText)
             }
-            HStack {
-                Text("This changes the device’s physical output format in CoreAudio.")
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
-                Spacer()
-                Button {
-                    manager.applySelectedFormat()
-                } label: {
-                    Label(manager.applying ? "Applying…" : "Apply format", systemImage: "checkmark")
+            HStack(alignment: .top, spacing: Selkea.Space.s6) {
+                VStack(alignment: .leading, spacing: Selkea.Space.s2) {
+                    Toggle("Restore this format automatically", isOn: $manager.automaticallyRestore)
+                        .toggleStyle(.checkbox)
+                        .font(Selkea.Fonts.textMd())
+                        .disabled(manager.selectedUID == nil)
+                    HelpText("Sets it again when the device comes back or its formats change.")
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(manager.selectedDevice?.isAlive != true || manager.selectedFormat == nil || manager.applying)
+                Spacer(minLength: 0)
+                Button(manager.applying ? "Applying…" : "Apply Format") { manager.applySelectedFormat() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!manager.canApply)
+                    .help("Apply format (⌘↩)\nChanges the device’s output format now.")
             }
         }
-        .cardStyle()
     }
 
-    private var automationCard: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 18)).foregroundStyle(.purple)
-                .frame(width: 40, height: 40)
-                .background(Color.purple.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Restore automatically").font(.system(size: 13, weight: .semibold))
-                Text("Reapply this format when the device reconnects or its capabilities change")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            Toggle("Automatically restore", isOn: $manager.automaticallyRestore)
-                .labelsHidden().toggleStyle(.switch)
-                .disabled(manager.selectedUID == nil)
-        }
-        .cardStyle()
-    }
-
-    private var activityCard: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            sectionTitle("RECENT ACTIVITY", symbol: "clock.arrow.circlepath")
+    private var activitySection: some View {
+        SelkeaSection(title: "Recent activity") {
             if manager.activity.isEmpty {
-                Text("Format changes and device events will show here.")
-                    .font(.system(size: 11)).foregroundStyle(.tertiary)
+                Text("Format changes appear here.")
+                    .font(Selkea.Fonts.textSm())
+                    .foregroundStyle(Selkea.Colors.textSecondary)
             } else {
                 ForEach(manager.activity.prefix(4), id: \.self) { line in
-                    Text(line).font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary).lineLimit(1)
+                    Text(line)
+                        .font(Selkea.Fonts.textSm())
+                        .monospacedDigit()
+                        .foregroundStyle(Selkea.Colors.textSecondary)
+                        .lineLimit(1)
+                        .help(line)
                 }
             }
         }
-        .cardStyle()
     }
 
-    private func sectionTitle(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: 10, weight: .bold)).tracking(0.85)
-            .foregroundStyle(.secondary)
+    private var emptyReason: FormatEmptyReason? {
+        FormatEmptyReason(hasDevices: !manager.devices.isEmpty, hasSelection: manager.selectedUID != nil,
+                          isConnected: manager.isConnected, hasChoices: !formatChoices.isEmpty)
     }
 
-    private func formatMetric(title: String, value: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 10, weight: .semibold)).tracking(0.7)
-                .foregroundStyle(.secondary)
-            Label(value, systemImage: symbol).font(.system(size: 13, weight: .medium))
+    private func formatValue(_ label: String, _ value: String?) -> some View {
+        VStack(alignment: .leading, spacing: Selkea.Space.s1) {
+            Text(label).font(Selkea.Fonts.textXs()).foregroundStyle(Selkea.Colors.textSecondary)
+            Text(value ?? "—").font(Selkea.Fonts.textMd()).monospacedDigit()
+                .foregroundStyle(Selkea.Colors.text)
         }
-        .frame(minWidth: 170, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Why there are no formats to choose from. Each reason has its own way out, so each has
+/// its own words.
+enum FormatEmptyReason: CaseIterable {
+    case noDevices, nothingChosen, waiting, noFormats
+
+    init?(hasDevices: Bool, hasSelection: Bool, isConnected: Bool, hasChoices: Bool) {
+        if hasChoices { return nil }
+        if hasSelection {
+            self = isConnected ? .noFormats : .waiting
+        } else {
+            self = hasDevices ? .nothingChosen : .noDevices
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .noDevices: return "No output devices found. Turn one on, then refresh."
+        case .nothingChosen: return "Choose an output device to see its formats."
+        case .waiting: return "The device is off or disconnected. Its formats appear when it comes back."
+        case .noFormats: return "This device offers no formats that can be set here."
+        }
     }
 }
 
@@ -284,82 +262,51 @@ private struct SelectionOption: Identifiable {
 }
 
 private struct SelectionColumn: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     let options: [SelectionOption]
     let selection: Int?
     let onSelect: (Int) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 9, weight: .bold)).tracking(0.65)
-                .foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 8)
+        VStack(alignment: .leading, spacing: Selkea.Space.s3) {
+            Text(title)
+                .font(Selkea.Fonts.textSm())
+                .foregroundStyle(Selkea.Colors.textSecondary)
+                .accessibilityAddTraits(.isHeader)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 2) {
+                    VStack(spacing: Selkea.Space.s1) {
                         ForEach(options) { option in
-                            Button { onSelect(option.value) } label: {
-                                HStack(spacing: 6) {
-                                    Text(option.label).lineLimit(1)
-                                    Spacer(minLength: 0)
-                                    if selection == option.value {
-                                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-                                    }
-                                }
-                                .font(.system(size: 11, weight: selection == option.value ? .semibold : .regular))
-                                .padding(.horizontal, 8).padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(selection == option.value ? Color.accentColor.opacity(0.16) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 6))
-                                .contentShape(RoundedRectangle(cornerRadius: 6))
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(selection == option.value ? Color.accentColor : Color.primary)
-                            .id(option.value)
+                            Button(option.label) { onSelect(option.value) }
+                                .buttonStyle(OptionButtonStyle(isSelected: selection == option.value))
+                                .accessibilityAddTraits(selection == option.value ? .isSelected : [])
+                                .id(option.value)
                         }
                     }
-                    .padding(.horizontal, 5).padding(.bottom, 5)
+                    .padding(Selkea.Space.s2)
                 }
-                .frame(maxHeight: 155)
-                .onAppear {
-                    scrollToSelection(proxy: proxy, animated: false)
-                }
-                .onSelectionChange(of: selection) {
-                    scrollToSelection(proxy: proxy, animated: true)
-                }
+                .frame(height: 160)
+                .background(Selkea.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: Selkea.Radius.md))
+                .accessibilityLabel(title)
+                .onAppear { scrollToSelection(proxy: proxy, animated: false) }
+                .onSelectionChange(of: selection) { scrollToSelection(proxy: proxy, animated: true) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .underPageBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private func scrollToSelection(proxy: ScrollViewProxy, animated: Bool) {
         guard let selection else { return }
         DispatchQueue.main.async {
-            if animated {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    proxy.scrollTo(selection, anchor: .center)
-                }
-            } else {
+            withAnimation(animated ? Selkea.animation(Selkea.Duration.slow, reduceMotion: reduceMotion) : nil) {
                 proxy.scrollTo(selection, anchor: .center)
             }
         }
     }
 }
 
-private struct CardStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content.padding(17)
-            .background(Color(nsColor: .controlBackgroundColor),
-                         in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(.quaternary.opacity(0.65), lineWidth: 1))
-    }
-}
-
 private extension View {
-    func cardStyle() -> some View { modifier(CardStyle()) }
-
     @ViewBuilder
     func onSelectionChange<V: Equatable>(of value: V, action: @escaping () -> Void) -> some View {
         if #available(macOS 14.0, *) {

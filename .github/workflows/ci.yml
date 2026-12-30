@@ -1,0 +1,64 @@
+name: Checks
+
+# What a pull request must pass. No secrets: the app is signed ad hoc and never released.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s scripts/tests -v
+
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        env:
+          AFG_SNAPSHOT_DIR: ${{ runner.temp }}/snapshots
+        run: swift test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: snapshots
+          path: ${{ runner.temp }}/snapshots
+          if-no-files-found: ignore
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the app and the standalone executable
+        env:
+          # The public key of RFC 8032's first test vector: well formed, and signs nothing.
+          SPARKLE_PUBLIC_KEY: 11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=
+        run: ./build-app.sh --universal --zip
+      - name: Check that both start, and what the app says about itself
+        run: |
+          set -euo pipefail
+          app="dist/Audio Format Guard.app"
+          lipo "$app/Contents/MacOS/AudioFormatGuard" -verify_arch arm64 x86_64
+          lipo dist/AudioFormatGuard -verify_arch arm64 x86_64
+          if otool -L dist/AudioFormatGuard | grep Sparkle; then
+            echo "::error::The standalone executable needs a framework it does not have"
+            exit 1
+          fi
+          # The release workflow signs with this tool.
+          test -x "$(find "${TMPDIR:-/tmp}/audio-format-guard-build/artifacts" -path '*/bin/sign_update' | head -n 1)"
+          plutil -p "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist" | grep -Eq '^20[0-9]{10}$'
+          for binary in "$app/Contents/MacOS/AudioFormatGuard" dist/AudioFormatGuard; do
+            "$binary" & pid=$!
+            sleep 6
+            kill -0 "$pid" || { echo "::error::$binary did not stay running"; exit 1; }
+            kill "$pid"
+            wait "$pid" || true
+          done

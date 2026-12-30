@@ -30,3 +30,6 @@ dist/
 *.key
 config.yaml
 access.json
+
+# Python
+__pycache__/

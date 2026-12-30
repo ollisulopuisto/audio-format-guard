@@ -14,22 +14,22 @@ enum ChangelogNotes {
 
     /// Released sections from the bundled CHANGELOG.md, newest first.
     /// Headings are Keep a Changelog calver: `## [v26.09.28.6] - 2026-09-28`.
-    /// `[Unreleased]` never ships in the dialog. A missing bundle resource is
-    /// silence, not a crash.
+    /// `[Unreleased]` shows only in a test version, under that version's name: it is
+    /// what the test version adds. A missing bundle resource is silence, not a crash.
     static func load(bundle: Bundle = .main) -> [ChangelogSection] {
         if bundle == .main, let cached = cachedMainSections {
             return cached
         }
         guard let url = bundle.url(forResource: "CHANGELOG", withExtension: "md"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-        let sections = parse(text)
+        let sections = parse(text, unreleasedAs: AppVersion.testBuild == nil ? nil : AppVersion.current)
         if bundle == .main {
             cachedMainSections = sections
         }
         return sections
     }
 
-    static func parse(_ markdown: String) -> [ChangelogSection] {
+    static func parse(_ markdown: String, unreleasedAs testVersion: String? = nil) -> [ChangelogSection] {
         var sections: [ChangelogSection] = []
         var currentVersion: String?
         var items: [String] = []
@@ -50,7 +50,9 @@ enum ChangelogNotes {
                 guard let open = line.firstIndex(of: "["),
                       let close = line.firstIndex(of: "]"), open < close else { return }
                 let name = String(line[line.index(after: open)..<close])
-                if name != "Unreleased", !name.isEmpty {
+                if name == "Unreleased" {
+                    currentVersion = testVersion
+                } else if !name.isEmpty {
                     currentVersion = name
                 }
             } else if line.hasPrefix("### ") {
@@ -58,6 +60,10 @@ enum ChangelogNotes {
             } else if currentVersion != nil, line.hasPrefix("- ") {
                 let item = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
                 if !item.isEmpty { items.append(item) }
+            } else if currentVersion != nil, line.hasPrefix("  "), !items.isEmpty {
+                // A wrapped item: the update window shows it whole, so this does too.
+                let more = line.trimmingCharacters(in: .whitespaces)
+                if !more.isEmpty { items[items.count - 1] += " " + more }
             }
         }
         flush()
@@ -193,22 +199,30 @@ struct WhatsNewSheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title2).fontWeight(.semibold)
+        VStack(alignment: .leading, spacing: Selkea.Space.s5) {
+            Text(title)
+                .font(Selkea.Fonts.textLg())
+                .foregroundStyle(Selkea.Colors.text)
+                .accessibilityAddTraits(.isHeader)
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Selkea.Space.s6) {
                     ForEach(sections, id: \.version) { section in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: Selkea.Space.s3) {
                             if sections.count > 1 {
-                                Text(section.version).font(.headline)
+                                Text(section.version)
+                                    .font(Selkea.Fonts.textSm())
+                                    .fontWeight(.semibold)
+                                    .accessibilityAddTraits(.isHeader)
                             }
                             ForEach(section.items, id: \.self) { item in
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text("•")
+                                HStack(alignment: .firstTextBaseline, spacing: Selkea.Space.s3) {
+                                    Text("•").accessibilityHidden(true)
                                     Text(item).fixedSize(horizontal: false, vertical: true)
                                 }
+                                .font(Selkea.Fonts.textMd())
                             }
                         }
+                        .foregroundStyle(Selkea.Colors.text)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -218,7 +232,8 @@ struct WhatsNewSheet: View {
                 Button("Close", action: onClose).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 480, height: 420)
+        .padding(Selkea.Space.s6)
+        .frame(width: 560, height: 440)
+        .background(Selkea.Colors.surfaceRaised)
     }
 }
