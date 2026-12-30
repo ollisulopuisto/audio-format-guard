@@ -1,0 +1,68 @@
+name: Appcast
+
+# Sparkle's feed, read by every installed app once a day: appcast.xml on the `appcast`
+# branch, served by GitHub Pages. Written again from the releases whenever one changes, so
+# a draft is never in it. docs/releasing.md has the one-time set-up.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  release:
+    types: [published, edited, unpublished, deleted]
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: appcast
+  cancel-in-progress: false
+
+jobs:
+  appcast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Write appcast.xml
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/make_appcast.py --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/appcast.xml"
+      - name: Push it to the appcast branch
+        run: |
+          set -euo pipefail
+          feed=$(sed -n 's/^feed_url="\(.*\)"$/\1/p' build-app.sh)
+          test -n "$feed"
+          echo "FEED_URL=$feed" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Two files and no history: each run replaces the branch.
+          git checkout --orphan appcast-new
+          git rm -rq --cached .
+          cp "$RUNNER_TEMP/appcast.xml" appcast.xml
+          touch .nojekyll
+          git add appcast.xml .nojekyll
+          git commit -qm "appcast: $(grep -c '<item>' appcast.xml || true) versions"
+          git push --force origin HEAD:appcast
+      # A push made with the workflow's own token starts no Pages build, so ask for one, and
+      # do not call it done before the address the app reads gives the new feed.
+      - name: Serve it, and check that it is live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status; then
+            echo "::error::GitHub Pages does not serve the appcast branch yet. See docs/releasing.md, Set up once."
+            exit 1
+          fi
+          for _ in $(seq 60); do
+            if curl -fsSL "$FEED_URL" 2>/dev/null | cmp -s - "$RUNNER_TEMP/appcast.xml"; then
+              echo "live: $FEED_URL"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$FEED_URL does not give the new feed after ten minutes"
+          exit 1

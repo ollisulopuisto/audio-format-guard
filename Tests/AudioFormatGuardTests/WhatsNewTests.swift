@@ -30,6 +30,17 @@ final class WhatsNewTests: XCTestCase {
     - Older single-section release.
     """
 
+    func testATestVersionShowsWhatIsUnreleasedUnderItsOwnName() {
+        let sections = ChangelogNotes.parse(Self.fixture, unreleasedAs: "26.09.28.6 test bc6fd10")
+        XCTAssertEqual(sections.first?.version, "26.09.28.6 test bc6fd10")
+        XCTAssertEqual(sections.first?.items, ["Unreleased work in progress."])
+    }
+
+    func testAWrappedItemIsShownWhole() {
+        let sections = ChangelogNotes.parse("## [v1.2] - 2026\n\n- One\n  and more.\n- Two.\n")
+        XCTAssertEqual(sections.first?.items, ["One and more.", "Two."])
+    }
+
     func testParsesReleasedSectionsNewestFirstSkippingUnreleased() {
         let sections = ChangelogNotes.parse(Self.fixture)
         XCTAssertEqual(sections.map(\.version), ["v26.09.28.6", "v26.09.28.5", "v26.09.20"])

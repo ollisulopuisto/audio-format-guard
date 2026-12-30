@@ -7,6 +7,17 @@ and this project adheres to [Calendar Versioning](https://calver.org/) (`vYY.MM.
 
 ## [Unreleased]
 
+### Added
+- The app updates itself. It looks for a new version once a day, and Check for Updates… in the app menu and in Settings asks at once. When one is found while you work in another app, the menu bar panel shows it instead of opening a window. This version still has to be installed by hand.
+- Test versions: turn on "Offer test versions too" in Settings or in the Help menu to get new things early. It is off by default.
+- A Settings window (⌘,).
+- A menu bar with every command: Apply Format (⌘↩), Restore Automatically, Refresh Devices (⌘R) and Open Main Window (⌘0).
+
+### Changed
+- The app has a new, calmer look that follows your accent colour, light and dark mode, Increase contrast and Reduce motion.
+- While a window is open, the app is in the Dock and in ⌘-Tab, so the window is easy to find again.
+- When there are no formats to choose from, the window says why.
+
 ## [v26.12.02.2] - 2026-12-02
 
 ### Added

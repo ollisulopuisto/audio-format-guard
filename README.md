@@ -41,7 +41,15 @@ assignments in Audio MIDI Setup, or resample application audio. CoreAudio may
 reject format changes while another client holds the device or when the driver
 does not permit writes. The app reports those errors in its window.
 
-GitHub release apps and binaries are Developer ID signed but not notarized. Local builds are ad-hoc signed. Downloaded release files still have a quarantine attribute; use the included `unquarantine.command` if Gatekeeper asks you to approve the app.
+GitHub release apps and binaries are Developer ID signed. The app is also notarized when the repository has the credentials for it; releases up to v26.12.02.2 are not. Local builds are ad-hoc signed. If Gatekeeper asks you to approve a downloaded app, use the included `unquarantine.command`.
+
+## Updates
+
+The release app updates itself with [Sparkle](https://sparkle-project.org). It looks for a new version once a day, and **Check for Updates…** in the app menu or in Settings asks at once. Every update is signed, and the app installs only what the project's key signed. Versions up to v26.12.02.2 have no updater: install the next one by hand.
+
+Turn on **Offer test versions too** in Settings to get new things before they are released. If you turn it off again, a test version stays until the next release replaces it.
+
+Local builds and the standalone `AudioFormatGuard` executable do not update themselves. How releases are made: [docs/releasing.md](docs/releasing.md).
 
 ### Quick fix: `unquarantine.command`
 

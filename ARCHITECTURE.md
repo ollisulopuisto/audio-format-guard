@@ -2,8 +2,14 @@
 
 ## App structure
 
-- `AudioFormatGuardApp.swift` owns one `AudioDeviceManager`, presents the main
-  window, and adds a compact `MenuBarExtra` status panel.
+- `AudioFormatGuardApp.swift` owns one `AudioDeviceManager`, the updater and the two
+  windows (`AppModel`), and adds a compact `MenuBarExtra` status panel.
+- `AppWindows.swift` holds the windows. The app is `.regular` while one is open, so the
+  window is in Cmd-Tab, and `.accessory` when the last one closes. SwiftUI's own window
+  scenes give no dependable hold on this in a menu-bar app.
+- `AppCommands.swift` is the menu bar; `SettingsView.swift` is the Settings window.
+- `AppUpdater.swift` wraps Sparkle and `UpdateChannel.swift` decides whether test
+  versions are offered. See [docs/releasing.md](docs/releasing.md).
 - `AudioDeviceManager.swift` is the CoreAudio boundary. It enumerates output
   devices and PCM format capabilities, listens for HAL property changes, saves
   profiles, and applies a selected physical stream format.
@@ -37,8 +43,24 @@ to avoid an error-driven tight retry loop.
 
 Profiles are JSON-encoded in `UserDefaults` under `AudioFormatGuard.profile`,
 indexed by CoreAudio device UID. A second preference remembers the selected UID
-so the same device is selected when the app starts again. No network service or
-analytics is used.
+so the same device is selected when the app starts again. There are no analytics. The
+only network use is Sparkle's daily look at the update feed, and the download of an
+update the person accepts.
+
+## Look: Selkeä
+
+The app follows Selkeä, the owner's shared design system.
+
+- `SelkeaTokens.swift` is generated there and copied as it is. Never edit it: change the
+  tokens in Selkeä, copy the file again and update the checksum in
+  `scripts/tests/test_selkea.py`.
+- `SelkeaStyle.swift` holds this app's pieces built from those tokens. Colour, font,
+  radius and spacing literals anywhere else fail `test_selkea.py`.
+- The menu-bar panel is a monitoring surface and uses monitor density. The windows use
+  comfortable density.
+- Not done: the texts are in the code, in English only, not in locale files; there is no
+  "Start at login" setting (`install-app.sh` does it with a LaunchAgent); no run with
+  VoiceOver has been made.
 
 ## Extending format support
 
